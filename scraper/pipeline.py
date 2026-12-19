@@ -1,0 +1,78 @@
+import json, hashlib, re, pathlib, datetime as dt
+from zoneinfo import ZoneInfo
+import dateparser
+from . import jsonld, feed, json_api
+
+NYC = ZoneInfo("America/New_York")
+OUT = pathlib.Path("site/data/events.json")
+MAX_UNSEEN_DAYS = 3   # drop events a source hasn't listed for this many days
+
+READERS = {"jsonld": jsonld.fetch_events,
+           "feed": feed.fetch_events,
+           "json": json_api.fetch_events}
+
+SOURCES = [
+    {"kind": "feed", "url": "https://www.nycgovparks.org/xml/events_300_rss.xml",
+     "fields": {"title": "title", "url": "link",
+                "start": ["event_startdate", "event_starttime"],
+                "end": ["event_enddate", "event_endtime"],
+                "venue": "event_location", "address": "event_parknames"}},
+    {"kind": "json", "url": "https://data.cityofnewyork.us/resource/tvpp-9vvx.json", "fields": {}},
+]
+
+CATEGORIES = {"market": ["flea", "market", "smorgasburg"],
+              "popup": ["pop-up", "popup"],
+              "free": ["free"],
+              "food": ["tasting", "food", "brunch"]}
+
+def parse(s):
+    return dateparser.parse(s, settings={"TIMEZONE": "America/New_York",
+        "RETURN_AS_TIMEZONE_AWARE": True}) if s else None
+
+def categorize(title):
+    t = title.lower()
+    return next((c for c, kws in CATEGORIES.items() if any(k in t for k in kws)), "other")
+
+def make_id(title, start, venue):
+    key = re.sub(r"\W+", "", f"{title}{start:%Y-%m-%d}{venue}".lower())
+    return hashlib.sha1(key.encode()).hexdigest()[:12]
+
+def end_of_day(d):
+    return d.astimezone(NYC).replace(hour=23, minute=59, second=59, microsecond=0)
+
+def run():
+    now = dt.datetime.now(NYC)
+    today = now.date()
+    old = {e["id"]: e for e in json.loads(OUT.read_text())} if OUT.exists() else {}
+    for s in SOURCES:
+        url = s["url"]
+        try: raw = READERS[s["kind"]](url, s.get("fields"))
+        except Exception as ex:
+            print("FAILED", url, ex); continue
+        print(url, "->", len(raw), "events")   # 0 events = scraper probably broke
+        for r in raw:
+            start = parse(r["start"])
+            if not (r["title"] and start): continue
+            end = parse(r["end"])
+            if end is None or end < start:
+                end = end_of_day(start)               # no end time: lasts all day
+            elif end.astimezone(NYC).hour == 0 and end.astimezone(NYC).minute == 0:
+                end = end_of_day(end)                 # date-only end: lasts all day
+            eid = make_id(r["title"], start, r["venue"])
+            old[eid] = {**r, "id": eid, "start": start.isoformat(),
+                        "end": end.isoformat(), "category": categorize(r["title"]),
+                        "source": url, "last_seen": today.isoformat()}
+    cutoff = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    def alive(e):
+        unseen = (today - dt.date.fromisoformat(e.get("last_seen", today.isoformat()))).days
+        return dt.datetime.fromisoformat(e["end"]) > cutoff and unseen <= MAX_UNSEEN_DAYS
+    keep = [e for e in old.values() if alive(e)]
+    keep.sort(key=lambda e: e["start"])
+    print(f"dropped {len(old) - len(keep)} past or stale events, keeping {len(keep)}")
+    new = json.dumps(keep, indent=1)
+    if not OUT.exists() or OUT.read_text() != new:   # only write on change
+        OUT.parent.mkdir(parents=True, exist_ok=True)
+        OUT.write_text(new)
+
+if __name__ == "__main__":
+    run()
