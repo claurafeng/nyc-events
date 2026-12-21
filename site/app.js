@@ -1,5 +1,25 @@
 const $ = id => document.getElementById(id);
+const TZ = "America/New_York";
+const dayFmt = new Intl.DateTimeFormat("en-US", {weekday: "short", month: "short", day: "numeric", timeZone: TZ});
+const timeFmt = new Intl.DateTimeFormat("en-US", {hour: "numeric", minute: "2-digit", timeZone: TZ});
 let events = [];
+
+function el(tag, cls, text) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  if (text) n.textContent = text;
+  return n;
+}
+
+function whenText(e) {
+  const s = new Date(e.start), en = new Date(e.end);
+  const sameDay = dayFmt.format(s) === dayFmt.format(en);
+  const openEnded = e.end.includes("T23:59:59");   // no real end time known
+  let t = `${dayFmt.format(s)} · ${timeFmt.format(s)}`;
+  if (sameDay && !openEnded) t += ` – ${timeFmt.format(en)}`;
+  else if (!sameDay) t += ` → ${dayFmt.format(en)}`;
+  return t;
+}
 
 function inRange(e, when) {
   if (when === "all") return true;
@@ -15,7 +35,7 @@ function inRange(e, when) {
 }
 
 function fill(id, values) {
-  values.filter(Boolean).sort().forEach(v => {
+  [...new Set(values.filter(Boolean))].sort().forEach(v => {
     const o = document.createElement("option"); o.value = o.textContent = v;
     $(id).appendChild(o);
   });
@@ -23,25 +43,31 @@ function fill(id, values) {
 
 function render() {
   const list = $("list"); list.replaceChildren();
-  events.filter(e => inRange(e, $("when").value)
-      && (!$("category").value || e.category === $("category").value)
-      && (!$("borough").value || e.borough === $("borough").value)
-      && (!$("free").checked || e.is_free))
-    .forEach(e => {
-      const card = document.createElement("div");
-      const a = document.createElement("a");
-      a.textContent = e.title;
-      a.href = /^https?:\/\//.test(e.url) ? e.url : "#";
-      const meta = document.createElement("p");
-      meta.textContent = `${new Date(e.start).toLocaleString()} · ${e.venue}`;
-      card.append(a, meta); list.appendChild(card);
-    });
+  const shown = events.filter(e => inRange(e, $("when").value)
+    && (!$("category").value || e.categories.includes($("category").value))
+    && (!$("borough").value || e.borough === $("borough").value)
+    && (!$("free").checked || e.is_free));
+  $("count").textContent = shown.length === 1 ? "1 event" : `${shown.length} events`;
+  if (!shown.length) list.appendChild(el("p", "meta", "No events match these filters."));
+  shown.forEach(e => {
+    const card = el("div", "card");
+    card.appendChild(el("div", "when", whenText(e)));
+    const a = el("a", "", e.title);
+    a.href = /^https?:\/\//.test(e.url) ? e.url : "#";
+    card.appendChild(a);
+    card.appendChild(el("p", "meta", [e.venue, e.borough].filter(Boolean).join(" · ")));
+    const tags = el("div", "tags");
+    if (e.is_free) tags.appendChild(el("span", "tag free", "Free"));
+    e.categories.slice(0, 3).forEach(c => tags.appendChild(el("span", "tag", c)));
+    card.appendChild(tags);
+    list.appendChild(card);
+  });
 }
 
 fetch("data/events.json").then(r => r.json()).then(data => {
   events = data.filter(e => new Date(e.end) >= new Date());
-  fill("category", [...new Set(events.map(e => e.category))]);
-  fill("borough", [...new Set(events.map(e => e.borough))]);
+  fill("category", events.flatMap(e => e.categories));
+  fill("borough", events.map(e => e.borough));
   ["when", "category", "borough", "free"].forEach(id => $(id).addEventListener("input", render));
   render();
-});
+}).catch(() => { $("count").textContent = "Couldn't load events."; });

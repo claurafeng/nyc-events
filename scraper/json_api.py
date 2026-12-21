@@ -26,13 +26,16 @@ def fetch_events(url, fields=None):
     out = []
     for rec in first_list(r.json()):
         if not isinstance(rec, dict): continue
-        title = value(rec, fields.get("title"))
+        title = value(rec, fields.get("title")).strip()
+        cats = [c.strip() for c in value(rec, fields.get("categories")).split("|") if c.strip()]
         out.append({
-            "title": title.strip(), "start": value(rec, fields.get("start")) or None,
+            "title": title, "start": value(rec, fields.get("start")) or None,
             "end": value(rec, fields.get("end")) or None,
             "venue": value(rec, fields.get("venue")),
             "address": value(rec, fields.get("address")),
             "url": value(rec, fields.get("url")) or url,
             "is_free": "free" in title.lower(),
+            "categories": cats, "region_code": value(rec, fields.get("region_code")),
+            "coords": value(rec, fields.get("coords")),
         })
     return out
