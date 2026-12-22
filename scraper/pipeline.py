@@ -1,7 +1,7 @@
 import json, hashlib, re, pathlib, datetime as dt
 from zoneinfo import ZoneInfo
 import dateparser
-from . import jsonld, feed, json_api
+from . import jsonld, feed, json_api, manual
 
 NYC = ZoneInfo("America/New_York")
 OUT = pathlib.Path("site/data/events.json")
@@ -9,10 +9,12 @@ MAX_UNSEEN_DAYS = 3   # drop events a source hasn't listed for this many days
 
 READERS = {"jsonld": jsonld.fetch_events,
            "feed": feed.fetch_events,
-           "json": json_api.fetch_events}
+           "json": json_api.fetch_events,
+           "manual": manual.fetch_events}
 
 SOURCES = [
-    {"kind": "feed", "url": "https://www.nycgovparks.org/xml/events_300_rss.xml",
+    {"kind": "feed", "name": "NYC Parks",
+     "url": "https://www.nycgovparks.org/xml/events_300_rss.xml",
      "fields": {"title": "title", "url": "link",
                 "start": ["event_startdate", "event_starttime"],
                 "end": ["event_enddate", "event_endtime"],
@@ -20,6 +22,9 @@ SOURCES = [
                 "categories": "event_categories", "region_code": "event_parkids",
                 "coords": "event_coordinates"}},
     # {"kind": "json", "url": "https://data.cityofnewyork.us/resource/tvpp-9vvx.json", "fields": {}},
+    {"kind": "manual", "name": "Curated",
+     "url": "https://docs.google.com/spreadsheets/d/e/2PACX-1vRlcx5sRIaaBjSA_FBvXZG0CWcxnpYsHeGg0WFNXjbg3RRBeoGuz8oIF846iyob_oldNgEHuVsevuXU/pub?gid=0&single=true&output=csv",
+     "fields": {}},
 ]
 
 BOROUGHS = {"M": "Manhattan", "B": "Brooklyn", "Q": "Queens", "X": "Bronx", "R": "Staten Island"}
@@ -80,9 +85,10 @@ def run():
                 "end": end.isoformat(), "venue": r["venue"], "address": r["address"],
                 "url": r["url"], "is_free": r["is_free"],
                 "categories": r.get("categories") or [categorize(r["title"])],
-                "borough": borough_from(r.get("region_code")),
+                "borough": r.get("borough") or borough_from(r.get("region_code")),
                 "lat": lat, "lng": lng,
-                "source": url, "last_seen": today.isoformat(),
+                "source": url, "source_name": s.get("name", ""),
+                "curated": s["kind"] == "manual", "last_seen": today.isoformat(),
             }
     cutoff = now.replace(hour=0, minute=0, second=0, microsecond=0)
     def alive(e):
