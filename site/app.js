@@ -46,7 +46,8 @@ function render() {
   const shown = events.filter(e => inRange(e, $("when").value)
     && (!$("category").value || e.categories.includes($("category").value))
     && (!$("borough").value || e.borough === $("borough").value)
-    && (!$("free").checked || e.is_free));
+    && (!$("free").checked || e.is_free)
+    && (!$("curated").checked || e.curated));
   $("count").textContent = shown.length === 1 ? "1 event" : `${shown.length} events`;
   if (!shown.length) list.appendChild(el("p", "meta", "No events match these filters."));
   shown.forEach(e => {
@@ -57,9 +58,11 @@ function render() {
     card.appendChild(a);
     card.appendChild(el("p", "meta", [e.venue, e.borough].filter(Boolean).join(" · ")));
     const tags = el("div", "tags");
+    if (e.curated) tags.appendChild(el("span", "tag pick", "Editor's pick"));
     if (e.is_free) tags.appendChild(el("span", "tag free", "Free"));
     e.categories.slice(0, 3).forEach(c => tags.appendChild(el("span", "tag", c)));
     card.appendChild(tags);
+    if (e.source_name) card.appendChild(el("p", "via", "via " + e.source_name));
     list.appendChild(card);
   });
 }
@@ -68,6 +71,6 @@ fetch("data/events.json").then(r => r.json()).then(data => {
   events = data.filter(e => new Date(e.end) >= new Date());
   fill("category", events.flatMap(e => e.categories));
   fill("borough", events.map(e => e.borough));
-  ["when", "category", "borough", "free"].forEach(id => $(id).addEventListener("input", render));
+  ["when", "category", "borough", "free", "curated"].forEach(id => $(id).addEventListener("input", render));
   render();
 }).catch(() => { $("count").textContent = "Couldn't load events."; });

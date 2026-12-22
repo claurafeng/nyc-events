@@ -7,7 +7,7 @@
 body{font-family:system-ui,sans-serif;background:var(--bg);color:var(--text);margin:0;padding:1rem}
 main{max-width:760px;margin:0 auto}
 h1{margin:.5rem 0 1rem}
-.filters{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+.filters{display:flex;flex-wrap:wrap;gap:.5rem 1rem;align-items:center}
 select{font:inherit;padding:.4rem .5rem;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--text)}
 label{font:inherit}
 #count{color:var(--muted);margin:.75rem 0}
@@ -16,9 +16,11 @@ label{font:inherit}
 .card a:hover{color:var(--accent);text-decoration:underline}
 .when{color:var(--accent);font-size:.85rem;font-weight:600;margin-bottom:.15rem}
 .meta{color:var(--muted);font-size:.9rem;margin:.2rem 0 0}
+.via{color:var(--muted);font-size:.8rem;margin:.35rem 0 0}
 .tags{margin-top:.45rem;display:flex;flex-wrap:wrap;gap:.3rem}
 .tag{font-size:.75rem;padding:.1rem .5rem;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
 .tag.free{border-color:var(--free);color:var(--free);font-weight:600}
+.tag.pick{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
 </style></head><body><main>
 <h1>NYC Events</h1>
 <div class="filters">
@@ -27,6 +29,7 @@ label{font:inherit}
   <select id="category"><option value="">All types</option></select>
   <select id="borough"><option value="">All boroughs</option></select>
   <label><input type="checkbox" id="free"> Free only</label>
+  <label><input type="checkbox" id="curated"> Editor's picks</label>
 </div>
 <p id="count"></p>
 <div id="list"></div>
